@@ -208,7 +208,16 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-neutral-50">
-      <div className="mx-auto max-w-2xl px-6 py-12 pb-40">
+      <div className="mx-auto flex max-w-6xl gap-10 px-6 py-12 pb-40 lg:gap-14">
+
+        {/* 左栏：立绘。窄屏隐藏，由右下角挂件接管 */}
+        <aside className="sticky top-12 hidden h-[calc(100vh-6rem)] w-[300px] shrink-0
+                          flex-col justify-end lg:flex xl:w-[360px]">
+          <Kanshan reaction={reaction} variant="full" />
+        </aside>
+
+        {/* 右栏：计划表 */}
+        <div className="min-w-0 flex-1 lg:max-w-2xl">
 
         <header className="mb-8">
           <h1 className="text-2xl font-bold text-neutral-900">刘看山帮你排计划</h1>
@@ -377,9 +386,13 @@ export default function Home() {
           </p>
         )}
 
+        </div>
       </div>
 
-      <Kanshan reaction={reaction} />
+      {/* 窄屏：右下角小挂件 */}
+      <div className="lg:hidden">
+        <Kanshan reaction={reaction} variant="corner" />
+      </div>
     </main>
   )
 }

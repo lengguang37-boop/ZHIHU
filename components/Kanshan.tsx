@@ -5,13 +5,15 @@ import type { Reaction } from '@/lib/reactions'
 
 type Props = {
   reaction: Reaction | null
+  /** full = 左栏全身立绘（桌面）；corner = 右下角小挂件（窄屏） */
+  variant?: 'full' | 'corner'
 }
 
 /**
  * 刘看山形象 + 说话气泡。
- * 目前用单张立绘 + CSS 状态变化，后续换成 Live2D 时只需替换内部渲染部分。
+ * 两种形态共用同一套 mood → 动画映射，只有尺寸和定位不同。
  */
-export default function Kanshan({ reaction }: Props) {
+export default function Kanshan({ reaction, variant = 'corner' }: Props) {
   const [visible, setVisible] = useState(false)
 
   // 台词变化时重新触发一次气泡动画
@@ -34,31 +36,51 @@ export default function Kanshan({ reaction }: Props) {
       ? 'animate-[tilt_2.4s_ease-in-out_infinite]'
       : 'animate-[idle_4s_ease-in-out_infinite]'
 
-  return (
-    <div className="fixed bottom-6 right-6 z-40 flex items-end gap-3">
+  const bubble = (
+    <div
+      className={`rounded-2xl bg-white px-4 py-3 text-sm leading-relaxed
+                  text-neutral-800 shadow-lg ring-1 ring-neutral-200
+                  transition-all duration-300
+                  ${visible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'}`}
+    >
+      {reaction?.text}
+    </div>
+  )
 
-      {/* 气泡 */}
-      {reaction && (
-        <div
-          className={`max-w-[260px] rounded-2xl rounded-br-sm bg-white px-4 py-3
-                      text-sm leading-relaxed text-neutral-800 shadow-lg ring-1 ring-neutral-200
-                      transition-all duration-300
-                      ${visible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'}`}
-        >
-          {reaction.text}
+  if (variant === 'full') {
+    return (
+      <div className="flex flex-col items-center">
+        {/* 气泡在立绘上方，预留高度避免布局跳动 */}
+        <div className="mb-3 min-h-[76px] w-full">
+          {reaction && bubble}
         </div>
-      )}
 
-      {/* 形象 */}
-      <div className="shrink-0">
         <img
-          src="/will.png"
+          src="/kanshan.png"
           alt="刘看山"
-          className={`h-24 w-24 select-none object-contain drop-shadow-md ${figureClass}`}
+          width={434}
+          height={900}
+          className={`h-auto w-full max-w-[340px] select-none object-contain
+                      drop-shadow-xl ${figureClass}`}
           draggable={false}
         />
       </div>
+    )
+  }
 
+  return (
+    <div className="fixed bottom-6 right-6 z-40 flex items-end gap-3">
+      {reaction && <div className="max-w-[240px] rounded-br-sm">{bubble}</div>}
+
+      <img
+        src="/kanshan.png"
+        alt="刘看山"
+        width={434}
+        height={900}
+        className={`h-32 w-auto shrink-0 select-none object-contain
+                    drop-shadow-md ${figureClass}`}
+        draggable={false}
+      />
     </div>
   )
 }
