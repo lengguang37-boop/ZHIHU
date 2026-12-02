@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Kanshan from '@/components/Kanshan'
-import { reactToToggle, greeting, type Reaction } from '@/lib/reactions'
+import { reactToToggle, greeting, planningReaction, type Reaction } from '@/lib/reactions'
 import { parsePlan, extractDelta, extractStreamError } from '@/lib/plan-parser'
 
 type Task = {
@@ -70,6 +70,7 @@ export default function Home() {
     setRefs({})
     setRefError({})
     setProgress(0)
+    sayPersistent(planningReaction())
 
     try {
       const res = await fetch('/api/chat', {
@@ -132,6 +133,8 @@ export default function Home() {
     } finally {
       setLoading(false)
       setProgress(0)
+      // 成功时上面已经说过话了；失败或中断时收掉常驻的"规划中"气泡
+      setReaction((cur) => (cur?.mood === 'thinking' ? null : cur))
     }
   }
 
@@ -171,6 +174,12 @@ export default function Home() {
     setReaction(r)
     if (reactionTimer.current) clearTimeout(reactionTimer.current)
     reactionTimer.current = setTimeout(() => setReaction(null), 8000)
+  }
+
+  /** 生成期间常驻，不自动收起（整个过程 20-30 秒，比 say 的 8 秒长） */
+  function sayPersistent(r: Reaction) {
+    setReaction(r)
+    if (reactionTimer.current) clearTimeout(reactionTimer.current)
   }
 
   function toggle(id: number) {

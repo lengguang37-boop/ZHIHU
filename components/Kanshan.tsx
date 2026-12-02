@@ -9,12 +9,22 @@ type Props = {
   variant?: 'full' | 'corner'
 }
 
-/** 官方刘看山 IP 动态素材，按心情切换动作 */
+/**
+ * 官方刘看山 IP 动态素材，按心情切换动作。
+ *
+ * 要加新动作只改这里，三步：
+ *   1. 把 GIF 放进 public/fox/
+ *   2. 在 lib/reactions.ts 的 Reaction['mood'] 联合类型里加上新名字
+ *   3. 在下表登记 mood -> 文件路径
+ * 组件不用动；未登记的 mood 会自动回退到 idle。
+ */
 const FOX: Record<string, string> = {
-  idle: '/fox/idle.gif',        // 待机
-  happy: '/fox/happy.gif',      // 打招呼
-  proud: '/fox/proud.gif',      // 运球
+  idle: '/fox/idle.gif',           // 待机
+  happy: '/fox/happy.gif',         // 打招呼
+  proud: '/fox/proud.gif',         // 运球
   concerned: '/fox/concerned.gif', // 瞌睡
+  thinking: '/fox/thinking.gif',   // 敲电脑，生成计划时
+  swing: '/fox/swing.gif',         // 晃悠，取消勾选时
 }
 
 /**
@@ -42,6 +52,8 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
       ? 'animate-[bob_1s_ease-in-out_infinite]'
       : mood === 'concerned'
       ? 'animate-[tilt_2.4s_ease-in-out_infinite]'
+      : mood === 'swing'
+      ? 'animate-[tilt_1.6s_ease-in-out_infinite]'
       : 'animate-[idle_4s_ease-in-out_infinite]'
 
   const bubble = (
@@ -72,7 +84,7 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
                          rounded-[50%] bg-neutral-900/22 blur-[7px]"
             />
             <div
-              className="pointer-events-none absolute bottom-[-0.4%] left-[-6%] h-[2.2%] w-[38%]
+              className="pointer-events-none absolute bottom-[-0.4%] left-[-11%] h-[2.2%] w-[38%]
                          rounded-[50%] bg-neutral-900/22 blur-[7px]"
             />
 
@@ -93,7 +105,7 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
               alt="刘看山"
               width={200}
               height={200}
-              className="pointer-events-none absolute bottom-[-0.5%] left-[-8%] w-[46%]
+              className="pointer-events-none absolute bottom-[-0.5%] left-[-13%] w-[46%]
                          select-none"
               draggable={false}
             />

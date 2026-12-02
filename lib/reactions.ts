@@ -5,7 +5,7 @@
 
 export type Reaction = {
   text: string
-  mood: 'idle' | 'happy' | 'concerned' | 'proud'
+  mood: 'idle' | 'happy' | 'concerned' | 'proud' | 'thinking' | 'swing'
 }
 
 /** 完成第一件事 */
@@ -63,7 +63,7 @@ export function reactToToggle(params: {
   const { justDone, doneCount, total } = params
 
   if (!justDone) {
-    return { text: pick(UNCHECK), mood: 'idle' }
+    return { text: pick(UNCHECK), mood: 'swing' }
   }
 
   if (doneCount === total && total > 0) {
@@ -79,6 +79,17 @@ export function reactToToggle(params: {
   }
 
   return { text: pick(NORMAL_DONE), mood: 'happy' }
+}
+
+/** 生成计划期间，刘看山在敲电脑 */
+const PLANNING: string[] = [
+  '我查一下这件事一般怎么拆……',
+  '在翻别人是怎么做的，稍等。',
+  '让我想想从哪一步开始最省力。',
+]
+
+export function planningReaction(): Reaction {
+  return { text: pick(PLANNING), mood: 'thinking' }
 }
 
 /** 计划搁置太久时的提醒 */
