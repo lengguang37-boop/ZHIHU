@@ -81,6 +81,17 @@ export function reactToToggle(params: {
   return { text: pick(NORMAL_DONE), mood: 'happy' }
 }
 
+/** 换掉做不到的那一步 */
+const SWAP: string[] = [
+  '换个做法。卡住不是你的问题，是这步台阶太高了。',
+  '这样试试。做不动就绕过去，不丢人。',
+  '我把它改小了一点。先过这关再说。',
+]
+
+export function swapReaction(): Reaction {
+  return { text: pick(SWAP), mood: 'happy' }
+}
+
 /** 生成计划期间，刘看山在敲电脑 */
 const PLANNING: string[] = [
   '我查一下这件事一般怎么拆……',

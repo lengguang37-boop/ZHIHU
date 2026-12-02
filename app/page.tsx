@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Kanshan from '@/components/Kanshan'
-import { reactToToggle, greeting, planningReaction, type Reaction } from '@/lib/reactions'
+import { reactToToggle, greeting, planningReaction, swapReaction, type Reaction } from '@/lib/reactions'
 import { parsePlan, extractDelta, extractStreamError } from '@/lib/plan-parser'
 
 type Task = {
@@ -37,6 +37,10 @@ export default function Home() {
   const [refs, setRefs] = useState<Record<number, Ref[]>>({})
   const [refLoading, setRefLoading] = useState<Record<number, boolean>>({})
   const [refError, setRefError] = useState<Record<number, string>>({})
+
+  // 每个任务的「换一个」状态
+  const [swapping, setSwapping] = useState<Record<number, boolean>>({})
+  const [swapError, setSwapError] = useState<Record<number, string>>({})
 
   useEffect(() => {
     try {
@@ -166,6 +170,53 @@ export default function Home() {
       setRefError((prev) => ({ ...prev, [task.id]: '网络问题' }))
     } finally {
       setRefLoading((prev) => ({ ...prev, [task.id]: false }))
+    }
+  }
+
+  /** 这一步做不到，换一个等价但更容易上手的做法 */
+  async function replaceTask(task: Task) {
+    if (swapping[task.id]) return
+
+    setSwapping((prev) => ({ ...prev, [task.id]: true }))
+    setSwapError((prev) => ({ ...prev, [task.id]: '' }))
+
+    try {
+      const res = await fetch('/api/replace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          goal,
+          current: task.title,
+          others: tasks.filter((t) => t.id !== task.id).map((t) => t.title),
+        }),
+      })
+      const data = await res.json()
+
+      if (!res.ok || !data.task) {
+        setSwapError((prev) => ({ ...prev, [task.id]: data.error ?? '换不出来' }))
+        return
+      }
+
+      // 只替换这一项，其余任务和勾选状态全部保留
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === task.id
+            ? { ...t, title: data.task.title, estimate: data.task.estimate, why: data.task.why, done: false }
+            : t
+        )
+      )
+      // 任务换了，原来挂的经验就不对应了
+      setRefs((prev) => {
+        const next = { ...prev }
+        delete next[task.id]
+        return next
+      })
+      setRefError((prev) => ({ ...prev, [task.id]: '' }))
+      say(swapReaction())
+    } catch {
+      setSwapError((prev) => ({ ...prev, [task.id]: '网络问题' }))
+    } finally {
+      setSwapping((prev) => ({ ...prev, [task.id]: false }))
     }
   }
 
@@ -341,20 +392,37 @@ export default function Home() {
 
                 {/* 经验区 */}
                 <div className="mt-3 border-t border-neutral-100 pt-3 pl-7">
-                  {!list && !busy && (
-                    <button
-                      className="text-xs text-neutral-500 hover:text-neutral-900"
-                      onClick={() => loadRefs(task)}
-                    >
-                      ⌕ 看看别人在这步踩过什么坑
-                    </button>
+                  <div className="flex items-center gap-4">
+                    {!list && !busy && (
+                      <button
+                        className="text-xs text-neutral-500 hover:text-neutral-900"
+                        onClick={() => loadRefs(task)}
+                      >
+                        ⌕ 看看别人在这步踩过什么坑
+                      </button>
+                    )}
+
+                    {busy && (
+                      <p className="text-xs text-neutral-400">正在翻知乎…</p>
+                    )}
+
+                    {!task.done && (
+                      <button
+                        className="text-xs text-neutral-400 hover:text-neutral-900
+                                   disabled:opacity-50"
+                        onClick={() => replaceTask(task)}
+                        disabled={swapping[task.id]}
+                      >
+                        {swapping[task.id] ? '在想别的办法…' : '↻ 这步做不到，换一个'}
+                      </button>
+                    )}
+                  </div>
+
+                  {swapError[task.id] && (
+                    <p className="mt-2 text-xs text-amber-600">{swapError[task.id]}</p>
                   )}
 
-                  {busy && (
-                    <p className="text-xs text-neutral-400">正在翻知乎…</p>
-                  )}
-
-                  {err && <p className="text-xs text-amber-600">{err}</p>}
+                  {err && <p className="mt-2 text-xs text-amber-600">{err}</p>}
 
                   {list && list.length === 0 && (
                     <p className="text-xs text-neutral-400">
@@ -363,7 +431,7 @@ export default function Home() {
                   )}
 
                   {list && list.length > 0 && (
-                    <ul className="space-y-2.5">
+                    <ul className="mt-3 space-y-2.5">
                       {list.map((r, i) => (
                         <li key={i} className="text-xs leading-relaxed">
                           <a
