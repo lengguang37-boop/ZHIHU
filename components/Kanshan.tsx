@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Reaction } from '@/lib/reactions'
 
 type Props = {
@@ -12,19 +12,39 @@ type Props = {
 /**
  * 官方刘看山 IP 动态素材，按心情切换动作。
  *
- * 要加新动作只改这里，三步：
+ * 每个 mood 对应一组候选动作：
+ *   - happy（打勾）在招呼和运球之间轮流
+ *   - idle（没操作）以待机为主，偶尔晃悠或瞌睡
+ *   - 其余心情动作固定
+ * 要加新动作只改这里：
  *   1. 把 GIF 放进 public/fox/
- *   2. 在 lib/reactions.ts 的 Reaction['mood'] 联合类型里加上新名字
- *   3. 在下表登记 mood -> 文件路径
- * 组件不用动；未登记的 mood 会自动回退到 idle。
+ *   2. 需要新心情时，在 lib/reactions.ts 的 Reaction['mood'] 里加名字
+ *   3. 在下表对应数组里加一项
+ * 未登记的 mood 自动回退 idle。
  */
-const FOX: Record<string, string> = {
-  idle: '/fox/idle.gif',           // 待机
-  happy: '/fox/happy.gif',         // 打招呼
-  proud: '/fox/proud.gif',         // 运球
-  concerned: '/fox/concerned.gif', // 瞌睡
-  thinking: '/fox/thinking.gif',   // 敲电脑，生成计划时
-  swing: '/fox/swing.gif',         // 晃悠，取消勾选时
+const FOX: Record<string, string[]> = {
+  // 没操作时：待机为主，偶尔晃悠、瞌睡
+  idle: ['/fox/idle.gif', '/fox/idle.gif', '/fox/swing.gif', '/fox/concerned.gif'],
+  // 打勾：招呼和运球轮流
+  happy: ['/fox/happy.gif', '/fox/proud.gif'],
+  // 全部完成：运球为主
+  proud: ['/fox/proud.gif', '/fox/happy.gif'],
+  // 搁置太久：瞌睡
+  concerned: ['/fox/concerned.gif'],
+  // 规划中：敲电脑
+  thinking: ['/fox/thinking.gif'],
+  // 取消勾选：晃悠
+  swing: ['/fox/swing.gif'],
+}
+
+/** 打勾时在招呼和运球之间轮流，不靠随机，保证交替出现 */
+function pickFox(mood: string, turn = 0) {
+  if (mood === 'happy') {
+    const list = FOX.happy
+    return list[turn % list.length]
+  }
+  const list = FOX[mood] ?? FOX.idle
+  return list[Math.floor(Math.random() * list.length)]
 }
 
 /**
@@ -43,6 +63,25 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
   }, [reaction])
 
   const mood = reaction?.mood ?? 'idle'
+
+  // 每次心情变化重新抽一个动作，同一心情也不会总是同一段
+  // 服务端先固定用首个，避免 hydration 前后不一致
+  const [gif, setGif] = useState(() => (FOX[mood] ?? FOX.idle)[0])
+  const happyTurn = useRef(0)
+  useEffect(() => {
+    // 气泡收起后 mood 会回落 idle，此时不立刻换动作，
+    // 让刚才那段反应自然播完，由下面的待机定时器接手
+    if (!reaction) return
+    if (mood === 'happy') happyTurn.current += 1
+    setGif(pickFox(mood, happyTurn.current))
+  }, [mood, reaction])
+
+  // 没操作时隔一段时间换个动作，不至于一直杵着
+  useEffect(() => {
+    if (reaction) return
+    const t = setInterval(() => setGif(pickFox('idle')), 20000)
+    return () => clearInterval(t)
+  }, [reaction])
 
   // 不同心情对应不同的轻微形变，制造"它在反应"的感觉
   const figureClass =
@@ -100,8 +139,8 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
 
             {/* 放在左脚外侧：立绘底部左侧为空白区，右侧是尾巴，避开尾巴尖 */}
             <img
-              key={mood}
-              src={FOX[mood] ?? FOX.idle}
+              key={gif}
+              src={gif}
               alt="刘看山"
               width={200}
               height={200}
@@ -121,8 +160,8 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
 
       {/* 窄屏只放刘看山，立绘太高会挡住内容 */}
       <img
-        key={mood}
-        src={FOX[mood] ?? FOX.idle}
+        key={gif}
+        src={gif}
         alt="刘看山"
         width={200}
         height={200}
