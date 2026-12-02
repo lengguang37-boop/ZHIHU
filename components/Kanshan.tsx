@@ -12,39 +12,44 @@ type Props = {
 /**
  * 官方刘看山 IP 动态素材，按心情切换动作。
  *
- * 每个 mood 对应一组候选动作：
+ * 默认一直待机。触发反应时播一遍对应动作就切回待机，不循环。
+ * 动作 GIF 本身也编码成 loop=1，定时器只负责切回待机。
  *   - happy（打勾）在招呼和运球之间轮流
- *   - idle（没操作）以待机为主，偶尔晃悠或瞌睡
- *   - 其余心情动作固定
+ *   - thinking（规划中）例外，循环到生成结束
  * 要加新动作只改这里：
  *   1. 把 GIF 放进 public/fox/
  *   2. 需要新心情时，在 lib/reactions.ts 的 Reaction['mood'] 里加名字
  *   3. 在下表对应数组里加一项
  * 未登记的 mood 自动回退 idle。
  */
+const IDLE = '/fox/idle.gif'
+
 const FOX: Record<string, string[]> = {
-  // 没操作时：待机为主，偶尔晃悠、瞌睡
-  idle: ['/fox/idle.gif', '/fox/idle.gif', '/fox/swing.gif', '/fox/concerned.gif'],
   // 打勾：招呼和运球轮流
   happy: ['/fox/happy.gif', '/fox/proud.gif'],
-  // 全部完成：运球为主
-  proud: ['/fox/proud.gif', '/fox/happy.gif'],
+  // 全部完成：运球
+  proud: ['/fox/proud.gif'],
   // 搁置太久：瞌睡
   concerned: ['/fox/concerned.gif'],
-  // 规划中：敲电脑
+  // 规划中：敲电脑，一直循环到生成结束
   thinking: ['/fox/thinking.gif'],
   // 取消勾选：晃悠
   swing: ['/fox/swing.gif'],
 }
 
+/** 各动作播完一遍的时长（ms），到点切回待机 */
+const DURATION: Record<string, number> = {
+  happy: 4000,
+  proud: 4000,
+  swing: 3000,
+  concerned: 5000,
+}
+
 /** 打勾时在招呼和运球之间轮流，不靠随机，保证交替出现 */
 function pickFox(mood: string, turn = 0) {
-  if (mood === 'happy') {
-    const list = FOX.happy
-    return list[turn % list.length]
-  }
-  const list = FOX[mood] ?? FOX.idle
-  return list[Math.floor(Math.random() * list.length)]
+  const list = FOX[mood]
+  if (!list) return IDLE
+  return list[turn % list.length]
 }
 
 /**
@@ -64,24 +69,30 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
 
   const mood = reaction?.mood ?? 'idle'
 
-  // 每次心情变化重新抽一个动作，同一心情也不会总是同一段
-  // 服务端先固定用首个，避免 hydration 前后不一致
-  const [gif, setGif] = useState(() => (FOX[mood] ?? FOX.idle)[0])
+  // 默认待机。有反应时播一遍对应动作，播完切回待机，不重复
+  const [gif, setGif] = useState(IDLE)
   const happyTurn = useRef(0)
+
   useEffect(() => {
-    // 气泡收起后 mood 会回落 idle，此时不立刻换动作，
-    // 让刚才那段反应自然播完，由下面的待机定时器接手
     if (!reaction) return
-    if (mood === 'happy') happyTurn.current += 1
-    setGif(pickFox(mood, happyTurn.current))
+
+    const next = pickFox(mood, mood === 'happy' ? happyTurn.current++ : 0)
+    if (next === IDLE) return
+
+    setGif(next)
+
+    // 敲电脑要一直循环到生成结束，不设回落
+    const span = DURATION[mood]
+    if (!span) return
+
+    const t = setTimeout(() => setGif(IDLE), span)
+    return () => clearTimeout(t)
   }, [mood, reaction])
 
-  // 没操作时隔一段时间换个动作，不至于一直杵着
+  // 生成结束（thinking 结束）后回到待机
   useEffect(() => {
-    if (reaction) return
-    const t = setInterval(() => setGif(pickFox('idle')), 20000)
-    return () => clearInterval(t)
-  }, [reaction])
+    if (mood !== 'thinking' && gif === '/fox/thinking.gif') setGif(IDLE)
+  }, [mood, gif])
 
   // 不同心情对应不同的轻微形变，制造"它在反应"的感觉
   const figureClass =
