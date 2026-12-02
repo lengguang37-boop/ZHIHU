@@ -298,7 +298,7 @@ export default function Home() {
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && generate()}
-            placeholder="比如：两周内学会用 Next.js 做一个 AI 对话网页"
+            placeholder="比如：如何备考高数期末"
             disabled={loading}
           />
           <button
