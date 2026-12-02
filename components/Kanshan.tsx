@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Reaction } from '@/lib/reactions'
 
 type Props = {
@@ -10,54 +10,44 @@ type Props = {
 }
 
 /**
- * 官方刘看山 IP 动态素材，按心情切换动作。
+ * 看山的动作素材。
  *
- * 默认一直待机。触发反应时播一遍对应动作就切回待机，不循环。
- * 动作 GIF 本身也编码成 loop=1，定时器只负责切回待机。
- *   - happy（打勾）在招呼和运球之间轮流
- *   - thinking（规划中）例外，循环到生成结束
- * 要加新动作只改这里：
- *   1. 把 GIF 放进 public/fox/
- *   2. 需要新心情时，在 lib/reactions.ts 的 Reaction['mood'] 里加名字
- *   3. 在下表对应数组里加一项
- * 未登记的 mood 自动回退 idle。
+ * 加新动作：把 webm 放进 public/girl/，在 lib/reactions.ts 的
+ * Reaction['mood'] 里加名字，再到下表登记即可。未登记的回退 idle。
  */
-const IDLE = '/fox/idle.gif'
-
-const FOX: Record<string, string[]> = {
-  // 打勾：招呼和运球轮流
-  happy: ['/fox/happy.gif', '/fox/proud.gif'],
-  // 全部完成：运球
-  proud: ['/fox/proud.gif'],
-  // 搁置太久：瞌睡
-  concerned: ['/fox/concerned.gif'],
-  // 规划中：敲电脑，一直循环到生成结束
-  thinking: ['/fox/thinking.gif'],
-  // 取消勾选：晃悠
-  swing: ['/fox/swing.gif'],
+const CLIP: Record<string, string> = {
+  idle: '/girl/idle.webm',    // 待机，循环
+  wave: '/girl/wave.webm',    // 招手
+  clap: '/girl/clap.webm',    // 鼓掌
+  heart: '/girl/heart.webm',  // 比心
+  think: '/girl/think.webm',  // 思考，循环到生成结束
+  sleep: '/girl/sleep.webm',  // 瞌睡
 }
 
-/** 各动作播完一遍的时长（ms），到点切回待机 */
-const DURATION: Record<string, number> = {
-  happy: 4000,
-  proud: 4000,
-  swing: 3000,
-  concerned: 5000,
+/** 脚边的官方刘看山，跟着心情换动作 */
+const FOX: Record<string, string> = {
+  idle: '/fox/idle.gif',
+  wave: '/fox/happy.gif',
+  clap: '/fox/proud.gif',
+  heart: '/fox/happy.gif',
+  think: '/fox/thinking.gif',
+  sleep: '/fox/concerned.gif',
 }
 
-/** 打勾时在招呼和运球之间轮流，不靠随机，保证交替出现 */
-function pickFox(mood: string, turn = 0) {
-  const list = FOX[mood]
-  if (!list) return IDLE
-  return list[turn % list.length]
-}
+/** 这两个会一直循环，其余播完回待机 */
+const LOOPING = new Set(['idle', 'think'])
 
-/**
- * 看山拟人立绘 + 脚边的官方刘看山 + 说话气泡。
- * 两种形态共用同一套 mood 映射，只有尺寸和定位不同。
- */
+/** 首次进入待机后多久打瞌睡 */
+const FIRST_SLEEP = 90_000
+/** 之后每隔多久再打一次 */
+const REPEAT_SLEEP = 10_000
+
 export default function Kanshan({ reaction, variant = 'corner' }: Props) {
   const [visible, setVisible] = useState(false)
+  const [mood, setMood] = useState<string>('idle')
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  /** 本轮闲置里已经打过瞌睡没有，用来决定下次间隔 */
+  const dozed = useRef(false)
 
   // 台词变化时重新触发一次气泡动画
   useEffect(() => {
@@ -67,44 +57,37 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
     return () => clearTimeout(t)
   }, [reaction])
 
-  const mood = reaction?.mood ?? 'idle'
-
-  // 默认待机。有反应时播一遍对应动作，播完切回待机，不重复
-  const [gif, setGif] = useState(IDLE)
-  const happyTurn = useRef(0)
-
+  // 有新反应就切到对应动作，并重置闲置状态
   useEffect(() => {
     if (!reaction) return
+    setMood(reaction.mood)
+    dozed.current = false
+  }, [reaction])
 
-    const next = pickFox(mood, mood === 'happy' ? happyTurn.current++ : 0)
-    if (next === IDLE) return
-
-    setGif(next)
-
-    // 敲电脑要一直循环到生成结束，不设回落
-    const span = DURATION[mood]
-    if (!span) return
-
-    const t = setTimeout(() => setGif(IDLE), span)
+  // 待机期间计时：首次 90 秒，之后每 10 秒再打一次
+  useEffect(() => {
+    if (mood !== 'idle') return
+    const delay = dozed.current ? REPEAT_SLEEP : FIRST_SLEEP
+    const t = setTimeout(() => {
+      dozed.current = true
+      setMood('sleep')
+    }, delay)
     return () => clearTimeout(t)
   }, [mood, reaction])
 
-  // 生成结束（thinking 结束）后回到待机
-  useEffect(() => {
-    if (mood !== 'thinking' && gif === '/fox/thinking.gif') setGif(IDLE)
-  }, [mood, gif])
+  // 动作播完回待机
+  const handleEnded = useCallback(() => {
+    if (!LOOPING.has(mood)) setMood('idle')
+  }, [mood])
 
-  // 不同心情对应不同的轻微形变，制造"它在反应"的感觉
-  const figureClass =
-    mood === 'happy'
-      ? 'animate-[bob_1.4s_ease-in-out_infinite]'
-      : mood === 'proud'
-      ? 'animate-[bob_1s_ease-in-out_infinite]'
-      : mood === 'concerned'
-      ? 'animate-[tilt_2.4s_ease-in-out_infinite]'
-      : mood === 'swing'
-      ? 'animate-[tilt_1.6s_ease-in-out_infinite]'
-      : 'animate-[idle_4s_ease-in-out_infinite]'
+  // 切片源变化后重新播放
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    v.currentTime = 0
+    const p = v.play()
+    if (p) p.catch(() => {})
+  }, [mood])
 
   const bubble = (
     <div
@@ -117,46 +100,52 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
     </div>
   )
 
+  const video = (extraClass: string) => (
+    <video
+      ref={videoRef}
+      key={mood}
+      src={CLIP[mood] ?? CLIP.idle}
+      className={extraClass}
+      autoPlay
+      muted
+      playsInline
+      loop={LOOPING.has(mood)}
+      onEnded={handleEnded}
+      preload="auto"
+      disablePictureInPicture
+    />
+  )
+
   if (variant === 'full') {
     return (
       <div className="flex h-full w-full flex-col items-center justify-end">
-        {/* 气泡在立绘上方，预留高度避免布局跳动 */}
         <div className="mb-3 min-h-[76px] w-full shrink-0">
           {reaction && bubble}
         </div>
 
         {/* 按可用高度自适应：矮屏自动缩小，不会把头顶挤出视口 */}
         <div className="relative flex min-h-0 w-full flex-1 items-end justify-center">
-          <div className="relative aspect-[434/900] h-full max-h-[700px]">
-            {/* 两片相叠的接地投影。需比鞋底更宽，否则会被鞋子完全盖住 */}
+          <div className="relative aspect-[401/620] h-full max-h-[700px]">
+            {/* 接地投影：立绘一片、刘看山一片 */}
             <div
-              className="pointer-events-none absolute bottom-[0.1%] left-[17%] h-[2.6%] w-[66%]
-                         rounded-[50%] bg-neutral-900/22 blur-[7px]"
+              className="pointer-events-none absolute bottom-[1.5%] left-[24%] h-[2.2%] w-[54%]
+                         rounded-[50%] bg-neutral-900/20 blur-[7px]"
             />
             <div
-              className="pointer-events-none absolute bottom-[-0.4%] left-[-11%] h-[2.2%] w-[38%]
-                         rounded-[50%] bg-neutral-900/22 blur-[7px]"
+              className="pointer-events-none absolute bottom-[0.6%] left-[-10%] h-[2%] w-[34%]
+                         rounded-[50%] bg-neutral-900/20 blur-[7px]"
             />
 
-            <img
-              src="/kanshan.png"
-              alt="看山"
-              width={434}
-              height={900}
-              className={`absolute inset-0 h-full w-full select-none object-contain
-                          drop-shadow-xl ${figureClass}`}
-              draggable={false}
-            />
+            {video('absolute inset-0 h-full w-full select-none object-contain drop-shadow-xl')}
 
-            {/* 放在左脚外侧：立绘底部左侧为空白区，右侧是尾巴，避开尾巴尖 */}
+            {/* 脚边的刘看山 */}
             <img
-              key={gif}
-              src={gif}
+              key={mood + '-fox'}
+              src={FOX[mood] ?? FOX.idle}
               alt="刘看山"
               width={200}
               height={200}
-              className="pointer-events-none absolute bottom-[-0.5%] left-[-13%] w-[46%]
-                         select-none"
+              className="pointer-events-none absolute bottom-[-0.5%] left-[-12%] w-[42%] select-none"
               draggable={false}
             />
           </div>
@@ -168,11 +157,10 @@ export default function Kanshan({ reaction, variant = 'corner' }: Props) {
   return (
     <div className="fixed bottom-6 right-6 z-40 flex items-end gap-3">
       {reaction && <div className="max-w-[240px] rounded-br-sm">{bubble}</div>}
-
-      {/* 窄屏只放刘看山，立绘太高会挡住内容 */}
+      {/* 窄屏只放刘看山，立绘太高会挡内容 */}
       <img
-        key={gif}
-        src={gif}
+        key={mood + '-fox'}
+        src={FOX[mood] ?? FOX.idle}
         alt="刘看山"
         width={200}
         height={200}

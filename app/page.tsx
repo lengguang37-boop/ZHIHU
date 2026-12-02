@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Kanshan from '@/components/Kanshan'
-import { reactToToggle, greeting, planningReaction, swapReaction, type Reaction } from '@/lib/reactions'
+import { reactToToggle, greeting, planningReaction, swapReaction, openingReaction, type Reaction } from '@/lib/reactions'
 import { parsePlan, extractDelta, extractStreamError } from '@/lib/plan-parser'
 
 type Task = {
@@ -53,6 +53,10 @@ export default function Home() {
     } catch {
       /* 存档损坏就当没有 */
     }
+
+    // 开场招手
+    const t = setTimeout(() => say(openingReaction()), 600)
+    return () => clearTimeout(t)
   }, [])
 
   useEffect(() => {
@@ -138,7 +142,7 @@ export default function Home() {
       setLoading(false)
       setProgress(0)
       // 成功时上面已经说过话了；失败或中断时收掉常驻的"规划中"气泡
-      setReaction((cur) => (cur?.mood === 'thinking' ? null : cur))
+      setReaction((cur) => (cur?.mood === 'think' ? null : cur))
     }
   }
 
